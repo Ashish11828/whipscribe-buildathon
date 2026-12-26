@@ -1,0 +1,17 @@
+{
+  "name": "lectureloop-whipscribe",
+  "version": "1.0.0",
+  "description": "Turn recorded STEM lectures into timestamped concept cards, weak-spot-weighted weekly quizzes with instant audio replay, Anki exports, and an MCP study companion — built on WhipScribe API & MCP.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test test/unit.test.mjs",
+    "smoke:live": "node test/live-e2e.mjs"
+  },
+  "author": "Ashish Kumar",
+  "license": "MIT"
+}
