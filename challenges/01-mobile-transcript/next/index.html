@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en" data-text-size="default" data-show-timestamps="true" data-show-speakers="true">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>WhipScribe — Mobile Transcript Reader (Next Pass)</title>
+  <meta name="description" content="Challenge 01 next-pass redesign of the WhipScribe mobile transcript reader: cleaner hierarchy, 4-speaker support at 320px, processing state, keyboard-safe search, and unified sheets." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Desktop Top Navigation (hidden below 1024px) -->
+  <header class="desktop-topbar" aria-label="Primary site navigation">
+    <div class="brand-lockup">
+      <span class="brand-mark" aria-hidden="true">W</span>
+      <span>WhipScribe</span>
+      <span class="brand-beta">beta</span>
+    </div>
+    <nav class="desktop-nav" aria-label="Site links">
+      <span>Files</span>
+      <span>Pricing</span>
+      <span>Business APIs</span>
+      <span>Feedback</span>
+      <span>Blog</span>
+    </nav>
+    <div class="desktop-nav-actions">
+      <button type="button" class="btn-secondary" id="desktop-signin-btn">Sign in</button>
+      <button type="button" class="btn-primary" id="desktop-signup-btn">Sign up</button>
+    </div>
+  </header>
+
+  <div class="app-shell desktop-body-grid">
+    <!-- Desktop Sidebar (fixes stale QUEUED badges & unclear status) -->
+    <aside class="desktop-sidebar" aria-label="Recent recordings">
+      <div class="sidebar-heading">
+        <span>Recent transcripts</span>
+      </div>
+      <button type="button" class="sidebar-new-btn" id="sidebar-new-btn">+ New transcript</button>
+      <input type="search" class="sidebar-search" placeholder="Search recordings..." aria-label="Search recent recordings" />
+
+      <div class="sidebar-group-label">TODAY</div>
+      <button type="button" class="sidebar-item is-active" data-switch-doc="single">
+        <span class="sidebar-item-title">long.m4a</span>
+        <span class="sidebar-item-meta">
+          <span>Sep 12 · 1m 44s</span>
+          <span class="status-badge">Preview 48%</span>
+        </span>
+      </button>
+      <button type="button" class="sidebar-item" data-switch-doc="fourSpeakers">
+        <span class="sidebar-item-title">mobile-launch-sync.m4a</span>
+        <span class="sidebar-item-meta">
+          <span>Sep 14 · 4 speakers</span>
+          <span class="status-badge">Ready</span>
+        </span>
+      </button>
+      <button type="button" class="sidebar-item" data-switch-state="processing">
+        <span class="sidebar-item-title">customer-interview-07.m4a</span>
+        <span class="sidebar-item-meta">
+          <span>Just now</span>
+          <span class="status-badge is-processing">64%</span>
+        </span>
+      </button>
+
+      <div class="sidebar-footer">
+        Your playback position is saved automatically as you switch recordings.
+      </div>
+    </aside>
+
+    <!-- Main Reader Column -->
+    <div class="main-column">
+      <header class="reader-header" id="reader-header">
+        <!-- Row 1: Title, Clean Metadata (no stray dot!), and More -->
+        <div class="header-top-row" id="header-top-row">
+          <button type="button" class="icon-btn" id="back-btn" aria-label="Back to library">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+          </button>
+
+          <div class="title-block">
+            <h1 class="doc-title" id="doc-title">long.m4a</h1>
+            <div class="doc-meta" id="doc-meta"></div>
+          </div>
+
+          <button type="button" class="icon-btn" id="more-btn" aria-label="More options" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+              <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Row 2A: Compact Tab + Tool Strip (hidden when search active or inaccessible) -->
+        <div class="header-tabs-row" id="header-tabs-row">
+          <div class="tabs-group" role="tablist" aria-label="Recording views">
+            <button type="button" class="tab-btn" role="tab" id="tab-transcript" aria-selected="true" data-tab="transcript">Transcript</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-summary" aria-selected="false" data-tab="summary">Summary</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-chat" aria-selected="false" data-tab="chat">AI Chat</button>
+          </div>
+          <div class="tab-tools">
+            <button type="button" class="icon-btn" id="search-open-btn" aria-label="Search transcript">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+            <button type="button" class="icon-btn" id="export-open-btn" aria-label="Share or download" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 2B: Inline Search Bar (replaces Tab Strip so zero vertical height is lost!) -->
+        <div class="search-row" id="search-row" hidden>
+          <div class="search-input-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            <input type="search" class="search-input" id="search-input" placeholder="Find in transcript..." aria-label="Find in transcript" autocomplete="off" />
+            <span class="search-count" id="search-count" aria-live="polite"></span>
+          </div>
+          <button type="button" class="search-nav-btn" id="search-prev-btn" aria-label="Previous match">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
+          </button>
+          <button type="button" class="search-nav-btn" id="search-next-btn" aria-label="Next match">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          <button type="button" class="search-nav-btn" id="search-close-btn" aria-label="Close search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        <!-- Optional Speaker Filter Strip (only shown on multi-speaker recordings) -->
+        <div class="speaker-filter-bar" id="speaker-filter-bar" hidden aria-label="Filter by speaker"></div>
+      </header>
+
+      <!-- Main Reading / State Surface -->
+      <main class="reader-main" id="reader-main" tabindex="-1">
+        <!-- Slim Desktop Preview Strip (replaces giant top box blocking line 1) -->
+        <div class="desktop-preview-strip" id="desktop-preview-strip" hidden>
+          <span><strong>Free preview (48%)</strong> — sign up free to unlock all 1m 44s, download, and keep in your library.</span>
+          <button type="button" class="btn-primary" data-open-signup>Keep reading &rarr;</button>
+        </div>
+
+        <!-- Transcript Panel -->
+        <section id="panel-transcript" role="tabpanel" aria-labelledby="tab-transcript">
+          <div class="transcript-list" id="transcript-list"></div>
+
+          <!-- Single Honest Preview Boundary Card (no duplicate sticky green bar!) -->
+          <div class="preview-cutoff" id="preview-cutoff" hidden>
+            <span class="preview-cutoff-eyebrow">End of free preview · 48% read</span>
+            <h2>Unlock the remaining 56 seconds of long.m4a</h2>
+            <p>Create a free account to read the full transcript, export in any format, and keep this recording private in your library. No credit card required.</p>
+            <div class="preview-cutoff-actions">
+              <button type="button" class="btn-primary" data-open-signup>Keep reading free &rarr;</button>
+              <button type="button" class="btn-secondary" data-open-signin>Sign in</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Summary Panel -->
+        <section id="panel-summary" class="panel-card" role="tabpanel" aria-labelledby="tab-summary" hidden></section>
+
+        <!-- AI Chat Panel -->
+        <section id="panel-chat" class="panel-card" role="tabpanel" aria-labelledby="tab-chat" hidden></section>
+
+        <!-- Processing State (NEW missing state!) -->
+        <section id="panel-processing" class="state-panel" hidden aria-live="polite">
+          <div class="state-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" /></svg>
+          </div>
+          <h2>Transcribing your recording…</h2>
+          <p>About 20 seconds left. You can leave this page or lock your phone — we'll save <strong>long.m4a</strong> to your library as soon as it's ready.</p>
+          <div class="progress-track" role="progressbar" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100" aria-label="Transcription progress">
+            <div class="progress-fill" id="processing-fill" style="width: 64%;"></div>
+          </div>
+          <ul class="stage-list">
+            <li class="stage-item is-done"><span class="stage-dot" aria-hidden="true">&#10003;</span><span>Audio uploaded (1m 44s · M4A)</span></li>
+            <li class="stage-item is-current"><span class="stage-dot" aria-hidden="true">2</span><span>Transcribing speech &amp; timestamps (64%)</span></li>
+            <li class="stage-item"><span class="stage-dot" aria-hidden="true">3</span><span>Generating summary &amp; key quotes</span></li>
+          </ul>
+          <div class="state-actions">
+            <button type="button" class="btn-secondary" id="processing-back-btn">Back to library</button>
+          </div>
+        </section>
+
+        <!-- Load Failure State (Plain-English copy, no stray dots or broken tools) -->
+        <section id="panel-load-failure" class="state-panel" hidden role="alert">
+          <div class="state-icon is-error">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" /></svg>
+          </div>
+          <h2>Couldn't load this transcript right now</h2>
+          <p>WhipScribe is temporarily busy. Your recording is safe and nothing was lost — try loading it again in a moment.</p>
+          <span class="state-tech-note">Service unavailable · HTTP 503</span>
+          <div class="state-actions">
+            <button type="button" class="btn-primary" id="retry-load-btn">Try again</button>
+            <button type="button" class="btn-secondary" id="failure-back-btn">Back to library</button>
+          </div>
+        </section>
+
+        <!-- Wrong Account / Sign-in Required State (Fixes stuck "Loading..." header & raw blue link!) -->
+        <section id="panel-not-yours" class="state-panel" hidden>
+          <div class="state-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+          </div>
+          <h2 id="not-yours-heading">This recording isn't on this account</h2>
+          <p id="not-yours-copy">You're signed in as <strong>ashish@example.com</strong>. Switch to the account that uploaded this file, or open your own library.</p>
+          <div class="state-actions">
+            <button type="button" class="btn-primary" data-open-signin>Switch account</button>
+            <button type="button" class="btn-secondary" id="not-yours-library-btn">Go to my library</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Bottom Dock: Compact 58px Player | 38px No-Audio Strip | Bottom-Docked Selection Bar -->
+      <div class="bottom-dock" id="bottom-dock">
+        <!-- Mode 1: Active Compact Audio Player -->
+        <div id="dock-player">
+          <div class="dock-scrubber-wrap">
+            <input type="range" min="0" max="104" step="0.1" value="0" class="dock-scrubber" id="audio-scrubber" aria-label="Audio playback timeline" />
+          </div>
+          <div class="player-row">
+            <span class="player-time" id="player-time">0:00 / 1:44</span>
+            <div class="player-controls">
+              <button type="button" class="skip-btn" id="skip-back-btn" aria-label="Rewind 5 seconds">-5s</button>
+              <button type="button" class="play-btn" id="play-btn" aria-label="Play audio">
+                <svg id="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                <svg id="pause-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>
+              </button>
+              <button type="button" class="skip-btn" id="skip-fwd-btn" aria-label="Forward 5 seconds">+5s</button>
+            </div>
+            <button type="button" class="speed-btn" id="speed-btn" aria-label="Playback speed 1x">1&times;</button>
+          </div>
+        </div>
+
+        <!-- Mode 2: Graceful 38px No-Audio Notice (saves 72px vs dead 110px player!) -->
+        <div class="no-audio-strip" id="dock-no-audio" hidden>
+          <span class="no-audio-dot" aria-hidden="true"></span>
+          <span>Audio unavailable &middot; Transcript only</span>
+        </div>
+
+        <!-- Mode 3: Bottom-Docked Text Selection Bar (never overlaps adjacent lines!) -->
+        <div class="selection-bar" id="dock-selection" hidden role="toolbar" aria-label="Selected text actions">
+          <div class="selection-actions">
+            <button type="button" class="sel-btn is-primary" id="sel-copy-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+              <span>Copy quote</span>
+            </button>
+            <button type="button" class="sel-btn" id="sel-play-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none" /></svg>
+              <span id="sel-play-label">Play 0:03</span>
+            </button>
+            <button type="button" class="sel-btn" id="sel-ask-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+              <span>Ask AI</span>
+            </button>
+          </div>
+          <button type="button" class="sel-close" id="sel-clear-btn" aria-label="Clear selection">
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Simulated Mobile Keyboard (only visible in `search-keyboard` demo state) -->
+      <div class="keyboard-sim" id="keyboard-sim" hidden aria-hidden="true">
+        <span class="kb-caption">On-screen keyboard up — audio dock collapsed so results stay visible</span>
+        <div class="kb-row">
+          <span class="kb-key">q</span><span class="kb-key">w</span><span class="kb-key">e</span><span class="kb-key">r</span><span class="kb-key">t</span><span class="kb-key">y</span><span class="kb-key">u</span><span class="kb-key">i</span><span class="kb-key">o</span><span class="kb-key">p</span>
+        </div>
+        <div class="kb-row">
+          <span class="kb-key">a</span><span class="kb-key">s</span><span class="kb-key">d</span><span class="kb-key">f</span><span class="kb-key">g</span><span class="kb-key">h</span><span class="kb-key">j</span><span class="kb-key">k</span><span class="kb-key">l</span>
+        </div>
+        <div class="kb-row">
+          <span class="kb-key is-wide">123</span><span class="kb-key is-wide">space</span><span class="kb-key is-wide">search</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Bottom Sheet: Share & Download -->
+  <div class="sheet-backdrop" id="sheet-export" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-export-title">
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <h2 class="sheet-title" id="sheet-export-title">Share &amp; download</h2>
+          <p class="sheet-subtitle" id="export-filename">long.m4a</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Close download sheet">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="sheet-notice" id="export-preview-notice">
+          <strong>Free preview (48%):</strong> Copy works right now. Sign in free to download the complete file or save to Drive.
+        </div>
+
+        <button type="button" class="menu-row is-bordered" id="export-copy-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+          <span class="menu-row-text">
+            <span class="menu-row-label">Copy transcript</span>
+            <span class="menu-row-hint">Plain text to clipboard</span>
+          </span>
+        </button>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <strong>Include timestamps</strong>
+            <span>Applies to text and Word downloads</span>
+          </div>
+          <button type="button" class="switch" id="export-ts-switch" role="switch" aria-checked="true" aria-label="Include timestamps in exports"></button>
+        </div>
+
+        <div>
+          <div class="sheet-section-label">Transcript formats</div>
+          <div class="menu-list">
+            <button type="button" class="menu-row is-bordered" data-export-format="Plain text (.txt)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Plain text</span><span class="menu-row-hint">Notes, email, or prompts</span></span>
+              <span class="menu-row-ext">.txt</span>
+            </button>
+            <button type="button" class="menu-row is-bordered" data-export-format="Word document (.docx)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M9 14l1.5 4 1.5-3 1.5 3 1.5-4" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Word document</span><span class="menu-row-hint">Formatted to share or edit</span></span>
+              <span class="menu-row-ext">.docx</span>
+            </button>
+            <button type="button" class="menu-row is-bordered" data-export-format="Subtitles (.srt)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M7 13h4m4 0h2M7 16h10" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Video subtitles</span><span class="menu-row-hint">Timed captions for YouTube &amp; editors</span></span>
+              <span class="menu-row-ext">.srt</span>
+            </button>
+            <button type="button" class="menu-row is-bordered" data-export-format="Web captions (.vtt)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M6 15h6m3 0h3" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Web captions</span><span class="menu-row-hint">HTML5 video players</span></span>
+              <span class="menu-row-ext">.vtt</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sheet-section-label">Translated subtitles</div>
+          <div class="translate-row">
+            <select class="translate-select" id="translate-lang-select" aria-label="Target subtitle language">
+              <option value="">Choose language…</option>
+              <option value="es">Spanish (.srt)</option>
+              <option value="hi">Hindi (.srt)</option>
+              <option value="de">German (.srt)</option>
+              <option value="ja">Japanese (.srt)</option>
+            </select>
+            <button type="button" class="translate-btn" id="translate-export-btn" disabled>Translate</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sheet-section-label">Cloud &amp; Summary</div>
+          <div class="menu-list">
+            <button type="button" class="menu-row is-bordered" data-export-format="Google Drive (.txt + .srt)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L3 19h6l9-15h-6zM9 19h12l-3-5H6l3 5z" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Save to Google Drive</span><span class="menu-row-hint">Saves transcript and subtitles</span></span>
+            </button>
+            <button type="button" class="menu-row is-bordered" data-export-format="Summary Markdown (.md)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14" /></svg>
+              <span class="menu-row-text"><span class="menu-row-label">Download summary</span><span class="menu-row-hint">Key points and quotes as Markdown</span></span>
+              <span class="menu-row-ext">.md</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Bottom Sheet: More Menu (Trimmed from 9 flat items -> 4 clear items!) -->
+  <div class="sheet-backdrop" id="sheet-more" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-more-title">
+    <div class="sheet-panel is-compact">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <h2 class="sheet-title" id="sheet-more-title">Recording options</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Close options menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="menu-list" id="more-menu-items"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Bottom Sheet: Reading View (All 3 controls + live 1-tap text size!) -->
+  <div class="sheet-backdrop" id="sheet-settings" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-settings-title">
+    <div class="sheet-panel is-compact">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <h2 class="sheet-title" id="sheet-settings-title">Reading view</h2>
+          <p class="sheet-subtitle">Changes this screen only; exports stay untouched</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Close reading view settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="setting-row">
+          <div class="setting-copy">
+            <strong>Show timestamps</strong>
+            <span>Tap any time to jump playback</span>
+          </div>
+          <button type="button" class="switch" id="toggle-timestamps" role="switch" aria-checked="true" aria-label="Show timestamps"></button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-copy">
+            <strong>Show speaker names</strong>
+            <span>Group turns by who is speaking</span>
+          </div>
+          <button type="button" class="switch" id="toggle-speakers" role="switch" aria-checked="true" aria-label="Show speaker names"></button>
+        </div>
+
+        <div>
+          <div class="sheet-section-label">Text size</div>
+          <div class="segmented" role="group" aria-label="Transcript text size">
+            <button type="button" class="seg-opt" data-size="small" aria-pressed="false">Small</button>
+            <button type="button" class="seg-opt" data-size="default" aria-pressed="true">Default</button>
+            <button type="button" class="seg-opt" data-size="large" aria-pressed="false">Large</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign-up / Sign-in Modal (Fixes "Forgot password?" on Sign-up bug + brand consistency!) -->
+  <div class="modal-backdrop" id="modal-auth" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card">
+      <div class="modal-top">
+        <div class="auth-tabs" role="tablist" aria-label="Account mode">
+          <button type="button" class="auth-tab" role="tab" id="auth-tab-signin" aria-selected="false">Sign in</button>
+          <button type="button" class="auth-tab" role="tab" id="auth-tab-signup" aria-selected="true">Sign up</button>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Close sign up dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+
+      <h2 id="auth-modal-title">Keep reading long.m4a</h2>
+      <p class="modal-desc" id="auth-modal-desc">Unlock the remaining 56 seconds and save to your library. First transcript is free — no credit card.</p>
+
+      <button type="button" class="oauth-btn" id="auth-google-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.7v3h3.9c2.3-2.1 3.5-5.2 3.5-8.9z" />
+          <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.8-2.1-6.8-5H1.2v3.1A12 12 0 0 0 12 24z" />
+          <path fill="#FBBC05" d="M5.2 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.2a12 12 0 0 0 0 10.8l4-3.1z" />
+          <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A11.9 11.9 0 0 0 12 0 12 12 0 0 0 1.2 6.6l4 3.1c1-2.9 3.6-4.9 6.8-4.9z" />
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+
+      <div class="or-divider">or with email</div>
+
+      <form id="auth-form" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="field-group">
+          <label for="auth-email">Email</label>
+          <input type="email" id="auth-email" class="field-input" placeholder="you@example.com" autocomplete="email" required />
+        </div>
+
+        <div class="field-group">
+          <label for="auth-password">Password</label>
+          <div class="field-input-wrap">
+            <input type="password" id="auth-password" class="field-input has-toggle" placeholder="At least 8 characters" autocomplete="new-password" required />
+            <button type="button" class="pw-toggle" id="pw-toggle-btn" aria-label="Show password">Show</button>
+          </div>
+        </div>
+
+        <!-- ONLY visible on Sign-in tab (fixes the Sign-up "Forgot password?" bug!) -->
+        <div id="forgot-pw-wrap" hidden>
+          <a href="#reset" class="brand-link" style="font-size:13px;" id="forgot-pw-link">Forgot password?</a>
+        </div>
+
+        <button type="submit" class="btn-primary btn-full" id="auth-submit-btn">Create free account</button>
+      </form>
+
+      <p class="auth-legal">
+        By continuing you agree to our <a href="#terms" class="brand-link">terms</a> and <a href="#privacy" class="brand-link">privacy policy</a>.
+      </p>
+    </div>
+  </div>
+
+  <!-- Prototype State Switcher Sheet (for reviewers inspecting all 15 states on phone or desktop) -->
+  <button type="button" class="demo-switcher-fab" id="demo-fab" aria-label="Open prototype state switcher">States</button>
+  <div class="sheet-backdrop" id="sheet-demo" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-demo-title">
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <h2 class="sheet-title" id="sheet-demo-title">Prototype states</h2>
+          <p class="sheet-subtitle">Jump to any state in Challenge 01</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Close state switcher">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="demo-chip-grid" id="demo-state-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Toast Feedback -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <audio id="audio-el" preload="metadata"></audio>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
