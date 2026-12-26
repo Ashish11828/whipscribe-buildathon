@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LectureLoop — Recorded Lectures to Weak-Spot Mastery (WhipScribe API + MCP)</title>
+  <meta name="description" content="Turn recorded STEM lectures into timestamped concept cards, weak-spot-weighted weekly quizzes with instant audio replay, Anki exports, and an MCP study companion." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <div>
+          <div class="brand-name">LectureLoop</div>
+          <div class="brand-sub">Powered by WhipScribe API &amp; MCP</div>
+        </div>
+      </div>
+
+      <nav class="mode-nav" role="tablist" aria-label="Workspace views">
+        <button type="button" class="nav-pill" role="tab" id="nav-study" data-view="study" aria-selected="true">Study Cards</button>
+        <button type="button" class="nav-pill" role="tab" id="nav-quiz" data-view="quiz" aria-selected="false">
+          <span>Weak-Spot Quiz</span>
+          <span class="nav-badge" id="weak-count-badge">0</span>
+        </button>
+        <button type="button" class="nav-pill" role="tab" id="nav-search" data-view="search" aria-selected="false">Search &amp; MCP</button>
+      </nav>
+
+      <div class="status-pill" id="api-status-pill">Connecting to WhipScribe…</div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Ingest New Lecture + Lecture Vault -->
+    <aside class="vault-stack" aria-label="Lecture ingestion and vault">
+      <section class="surface surface-tight">
+        <h2 class="section-label">Add Lecture Recording</h2>
+        <form id="url-form" class="ingest-grid">
+          <div class="field">
+            <label for="lecture-url">YouTube, podcast, Drive link, or direct audio URL</label>
+            <input type="url" id="lecture-url" class="input" placeholder="https://..." required />
+          </div>
+          <div class="field">
+            <label for="lecture-title">Label (optional)</label>
+            <input type="text" id="lecture-title" class="input" placeholder="e.g. Week 5 — PID Tuning" />
+          </div>
+          <div class="row-actions">
+            <button type="submit" class="btn-primary" id="submit-url-btn" style="flex:1;">Transcribe &amp; Build Cards</button>
+          </div>
+        </form>
+
+        <div style="margin: 12px 0; text-align:center; font-size:11.5px; color:var(--ink-3); font-weight:600;">OR UPLOAD LOCAL AUDIO / VIDEO</div>
+
+        <label class="dropzone" id="file-dropzone" for="file-input">
+          <strong>Drop MP3, M4A, WAV, or MP4</strong>
+          <span>Files &gt; 15 MB use WhipScribe direct upload automatically</span>
+          <input type="file" id="file-input" accept="audio/*,video/*" hidden />
+        </label>
+
+        <div style="margin-top:10px;">
+          <button type="button" class="btn-secondary" id="live-demo-btn" style="width:100%;">
+            Run 1-click live WhipScribe API test
+          </button>
+        </div>
+
+        <div class="banner banner-danger" id="ingest-error" hidden style="margin-top:10px;" role="alert"></div>
+      </section>
+
+      <section class="surface surface-tight">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <h2 class="section-label" style="margin:0;">Your Lectures</h2>
+          <a class="btn-secondary" href="/api/export/anki" style="min-height:30px;padding:0 9px;font-size:12px;">All Anki .tsv</a>
+        </div>
+        <div class="lecture-list" id="lecture-list"></div>
+      </section>
+    </aside>
+
+    <!-- Right Column: Active Study Cards / Weak-Spot Quiz / Cross-Lecture Search & MCP -->
+    <section id="view-study" class="surface" aria-labelledby="nav-study"></section>
+
+    <section id="view-quiz" class="surface" aria-labelledby="nav-quiz" hidden></section>
+
+    <section id="view-search" class="surface" aria-labelledby="nav-search" hidden>
+      <h1 class="page-title">Search Across Lectures &amp; MCP Companion</h1>
+      <p class="page-lead">Find any derivation or term across your term of recordings and jump straight to the exact second — or connect Claude / Cursor to LectureLoop's live Streamable HTTP MCP endpoint.</p>
+
+      <form id="search-form" class="search-bar-row">
+        <input type="search" id="global-search-input" class="input" placeholder="Search e.g. Jacobian, Nyquist, MP3..." aria-label="Search across all lecture transcripts" />
+        <button type="submit" class="btn-forest">Search</button>
+      </form>
+      <div id="search-results"></div>
+
+      <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border);">
+        <h2 class="section-label">Built-in Streamable HTTP MCP Server (<code style="font-family:var(--font-mono);">POST /api/mcp</code>)</h2>
+        <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-2);">
+          Exposes <code>list_lectures</code>, <code>search_lecture_quotes</code>, <code>get_weak_spots</code>, and <code>export_anki_tsv</code> over MCP JSON-RPC 2.0 alongside WhipScribe's hosted MCP at <code>https://whipscribe.com/mcp</code>.
+        </p>
+        <div class="row-actions" style="margin-bottom:10px;">
+          <button type="button" class="btn-secondary" data-mcp-test="tools/list">Test tools/list</button>
+          <button type="button" class="btn-secondary" data-mcp-test="get_weak_spots">Call get_weak_spots</button>
+          <button type="button" class="btn-secondary" data-mcp-test="search_lecture_quotes">Call search_lecture_quotes("Nyquist")</button>
+        </div>
+        <pre class="code-pre" id="mcp-output">// Click any MCP button above to send a real JSON-RPC 2.0 request to /api/mcp</pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Audio Evidence Player -->
+  <div class="audio-dock" id="audio-dock" hidden>
+    <div class="audio-dock-inner">
+      <div class="dock-info">
+        <div class="dock-title" id="dock-title">Audio Evidence</div>
+        <div class="dock-sub" id="dock-sub">Seeking to timestamp…</div>
+      </div>
+      <audio id="evidence-audio" class="dock-audio" controls preload="metadata"></audio>
+      <button type="button" class="btn-secondary" id="dock-close-btn" aria-label="Close audio player">Close</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
